@@ -867,6 +867,101 @@ but jumping jumps over folded content (e.g. 9k will count the fold as 1 line). T
         org-modern-replace-stars "◉○◈◇✳")
   (global-org-modern-mode 1))
 #+end_src
+** Music
+#+begin_src elisp :tangle config.el
+(defconst my/lilypond-mode-directory
+  "/opt/homebrew/share/emacs/site-lisp/lilypond")
+
+(defvar my/lilypond-executable
+  (or (executable-find "lilypond") "/opt/homebrew/bin/lilypond"))
+
+(defun my/lilypond-installed-p ()
+  "Return non-nil when LilyPond and its Emacs mode are installed."
+  (and (file-executable-p my/lilypond-executable)
+       (file-directory-p my/lilypond-mode-directory)))
+
+(defun my/enable-lilypond-font-lock ()
+  "Enable font-lock in a LilyPond editing buffer."
+  (font-lock-mode 1)
+  (font-lock-ensure))
+
+(defun my/configure-lilypond-org ()
+  "Configure Org source blocks for LilyPond."
+  (add-to-list 'org-src-lang-modes '("lilypond" . lilypond))
+  (add-to-list 'org-src-lang-modes '("ly" . lilypond))
+  (setq org-src-fontify-natively t
+        org-src-tab-acts-natively t)
+  (add-hook 'lilypond-mode-hook #'my/enable-lilypond-font-lock)
+  (map! :map org-mode-map :leader "m x" #'my/handle-music-transcription))
+
+(defun my/configure-lilypond-babel ()
+  "Configure Org Babel to use the installed LilyPond executable."
+  (setq org-babel-lilypond-ly-command my/lilypond-executable))
+
+(define-minor-mode my/lilypond-support-mode
+  "Enable LilyPond support when LilyPond is installed."
+  :global t
+  :init-value nil
+  :lighter " Lily"
+  (if (not my/lilypond-support-mode)
+      (message "LilyPond support disabled")
+    (unless (my/lilypond-installed-p)
+      (setq my/lilypond-support-mode nil)
+      (user-error "LilyPond is not installed; support remains disabled"))
+
+    (add-to-list 'load-path my/lilypond-mode-directory)
+    (load "lilypond-init")
+
+    (with-eval-after-load 'org-src
+      (my/configure-lilypond-org))
+    (with-eval-after-load 'ob-lilypond
+      (my/configure-lilypond-babel))))
+
+(when (my/lilypond-installed-p)
+  (my/lilypond-support-mode 1))
+
+#+end_src
+
+#+begin_src elisp :tangle config.el
+(defun my/get-octaves (note)
+    "NOTE Get octave displacement #."
+    (apply #'+
+           (mapcar
+            (lambda (c) (cond
+                         ((eq c ?\') 1)
+                         ((eq c ?\,) -1)
+                         (t 0)))
+            note)))
+(defun my/may-be-a-note (note)
+  (if (string-match-p "[a-grs]\d?\\(is\|es\\\)*" note) 1 0))
+(defun my/get-note-numerical-value (note)
+    "Returns the note as a value from 0-11"
+  )
+(defun my/extract-note (note)
+  (if (my/may-be-a-note note)
+      (match-string 1 note)
+    (error "Cannot extract a note from something that may not be a note")))
+(defun my/get-octave-symbol (octave)
+  (cond
+   ((< octave 0) ?\')
+   ((> octave 0) ?\,)
+   (t "")))
+(defun my/oct-num-to-oct (note octave)
+  "Given a note and an octave, make the correct shape"
+  (concat (my/extract-note note) (make-string octave (my/get-octave-symbol))))
+(defun my/incr-note (note)
+  (let ((note-val (my/get-note-numerical-value note))
+        (note-oct (my/get-octave note))
+        (new-note-val (+ note-val 1)))
+    (progn
+        (if (> new-note-val )
+            (progn
+                (setq note-oct (+ note-oct 1))
+                (setq new-note-val 0)))
+        (concat (my/num-to-note new-note-val) (my/num-to-oct note-oct))))
+  )
+(message "%S" (my/may-be-a-note  "a"))
+#+end_src
 Add org file locations
 #+begin_src elisp :tangle config.el
 (after! org
