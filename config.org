@@ -964,6 +964,27 @@ This tracks time that is still being clocked (i.e. see how much time you're rack
 #+begin_src elisp :tangle config.el
 (setq org-clock-report-include-clocking-task t)
 #+end_src
+** Org Capture
+Give it something that doesn't conflict.
+#+begin_src elisp :tangle config.el
+(map! :g "C-x x" #'org-capture)
+#+end_src
+Add locations to save to
+#+begin_src elisp :tangle config.el
+(setq org-capture-templates
+      '(("h" "Future Home" entry
+         (file+headline "~/org/projects.org" "Home Improvement")
+         "* ?\n  %U\n")
+
+        ("p" "3D Print" entry
+         (file+headline "~/org/projects.org" "3D Print")
+         "* ?\n  %U\n")
+
+        ("t" "Todo" entry
+         (file+headline "~/org/todo.org")
+         "* TODO ?\n %U\n")))
+#+end_src
+
 * Mail
 If I want to enable email. Just add + after the #
 #begin_src elisp :tangle init.el
