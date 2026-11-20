@@ -982,7 +982,11 @@ Add locations to save to
 
         ("t" "Todo" entry
          (file+headline "~/org/todo.org")
-         "* TODO ?\n %U\n")))
+         "* TODO ?\n %U\n")
+
+        ("j" "Journal Entry" entry
+         (file+headline "~/org/journal.org" "Journal")
+         "* %<%Y-%m-%d %H:%M> \n%?")))
 #+end_src
 
 * Mail
