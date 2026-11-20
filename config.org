@@ -898,6 +898,13 @@ Add org file locations
     )
 )
 #+end_src
+** Dired directly to org
+#+begin_src elisp :tangle config.el
+(map! :g "C-c d" (cmd! (dired org-directory)))
+#+end_src
+
+#+RESULTS:
+
 ** Org Scheduling
 #+begin_src elisp :tangle packages.el
 (package! org-auto-scheduler
