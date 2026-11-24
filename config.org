@@ -853,6 +853,14 @@ To add visual line mode we can just tangle this into the config
 Or turn on visual-line-mode globally/in text modes
 ~~(add-hook 'text-mode-hook #'visual-line-mode)~~
 
+Evil moves by logical lines even when =visual-line-mode= is on, so =j=/=k=, =0=/=^=/=$=,
+=D=, =C= etc. skip over the wrapped parts. =evil-respect-visual-line-mode= makes Evil remap
+those motions to their visual-line versions in any buffer with =visual-line-mode= on.
+Evil only reads it when it loads, so it has to be set in =init.el=.
+#+begin_src elisp :tangle init.el
+(setq evil-respect-visual-line-mode t)
+#+end_src
+
 Without the following configuration, relative line numbers will include folded content
 but jumping jumps over folded content (e.g. 9k will count the fold as 1 line). To fix this:
 #+begin_src elisp :tangle config.el
