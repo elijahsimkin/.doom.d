@@ -151,13 +151,7 @@
 (define-key minibuffer-local-map (kbd "C-f") 'evil-command-window)
 
 (map! :nv (kbd "s") #'evil-substitute)
-(map! :map text-modemap
-      :n (kbd "-") (lambda ()
-                     (interactive)
-                     (if buffer-file-name
-                         (dired (file-name-directory buffer-file-name))
-                        (dired default-directory)
-                    )))
+(map! :n (kbd "-") #'dired-jump)
 
 ;;; WCI Java / Gradle
 

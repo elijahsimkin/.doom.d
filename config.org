@@ -1044,13 +1044,7 @@ We want to restore / add some of the functionality from neovim.
   #+end_src
 + Try to emulate the oil behavior to return to file explorer while in file by pressing -
   #+begin_src elisp :tangle config.el
-  (map! :map text-mode-map
-      :n (kbd "-") (lambda ()
-                      (interactive)
-                      (if buffer-file-name
-                          (dired (file-name-directory buffer-file-name))
-                          (dired default-directory)
-                      )))
+  (map! :n (kbd "-") #'dired-jump)
   #+end_src
 + Add mapping to enter evil normal mode
   We are running into a problem in org agenda where we can't do ~vd~ or things like that to see what's going on. To remedy this, we add a global keymap to enter evil normal mode.
