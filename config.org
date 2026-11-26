@@ -1054,6 +1054,12 @@ We want to restore / add some of the functionality from neovim.
   #+begin_src elisp :tangle config.el
   (add-hook 'dired-mode-hook #'display-line-numbers-mode)
   #+end_src
++ Treat ~_~ as part of a word like vim's default ~iskeyword~, so ~w~, ~e~, ~b~ and ~iw~ don't stop at it
+  #+begin_src elisp :tangle config.el
+  (defun my/set-underscore-as-word-char ()
+    (modify-syntax-entry ?_ "w"))
+  (add-hook 'after-change-major-mode-hook #'my/set-underscore-as-word-char)
+  #+end_src
 + Add mapping to enter evil normal mode
   We are running into a problem in org agenda where we can't do ~vd~ or things like that to see what's going on. To remedy this, we add a global keymap to enter evil normal mode.
   #+begin_src elisp :tangle config.el

@@ -157,6 +157,10 @@
 
 (add-hook 'dired-mode-hook #'display-line-numbers-mode)
 
+(defun my/set-underscore-as-word-char ()
+  (modify-syntax-entry ?_ "w"))
+(add-hook 'after-change-major-mode-hook #'my/set-underscore-as-word-char)
+
 ;;; WCI Java / Gradle
 
 (after! lsp-java
