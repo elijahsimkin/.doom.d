@@ -155,6 +155,8 @@
 
 (setq +workspaces-switch-project-function #'dired)
 
+(add-hook 'dired-mode-hook #'display-line-numbers-mode)
+
 ;;; WCI Java / Gradle
 
 (after! lsp-java
