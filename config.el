@@ -153,6 +153,8 @@
 (map! :nv (kbd "s") #'evil-substitute)
 (map! :n (kbd "-") #'dired-jump)
 
+(setq +workspaces-switch-project-function #'dired)
+
 ;;; WCI Java / Gradle
 
 (after! lsp-java
