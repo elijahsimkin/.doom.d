@@ -863,6 +863,7 @@ but jumping jumps over folded content (e.g. 9k will count the fold as 1 line). T
 #+end_src
 
 * Org
+** Pretty
 #+begin_src elisp :tangle init.el
 (doom! :lang
        (org +pretty)               ; organize your plain life in plain text
@@ -876,7 +877,7 @@ but jumping jumps over folded content (e.g. 9k will count the fold as 1 line). T
         org-modern-replace-stars "◉○◈◇✳")
   (global-org-modern-mode 1))
 #+end_src
-Add org file locations
+** Add org file locations
 #+begin_src elisp :tangle config.el
 (after! org
     (setq org-directory "~/org/"
@@ -922,6 +923,117 @@ Add org file locations
         (:prefix "o"
                      (:prefix "a"
                               :desc "Scheduler auto-mode" "s" #'org-auto-scheduler-dispatch))))
+#+end_src
+*** Calendar sync (org-caldav)
+Pushes scheduled entries in wci.org to the work Google calendar after each
+org-auto-scheduler run (=org-auto-scheduler-sync-caldav=). One-way, org to calendar.
+#+begin_src elisp :tangle packages.el
+(package! org-caldav)
+(package! oauth2)
+#+end_src
+#+begin_src elisp :tangle config.el
+(use-package! org-caldav
+  :after org
+  :preface
+  ;; org-caldav checks for oauth2 when it loads, so load oauth2 first. Google
+  ;; rejects oauth2's default out-of-band redirect; desktop clients may redirect to
+  ;; localhost. That page won't load, so copy the code= value from its address bar.
+  (require 'oauth2)
+  (setq oauth2--default-redirect-uri "http://localhost"
+        oauth2-token-file (expand-file-name "oauth2.plstore" doom-data-dir)
+        ;; The token file is encrypted with a passphrase; ask for it in the
+        ;; minibuffer, since the terminal pinentry can't prompt from GUI Emacs.
+        epg-pinentry-mode 'loopback)
+  :config
+  (defun my/keychain-secret (service account)
+    "Return the macOS keychain generic password for SERVICE and ACCOUNT, or nil."
+    (let ((secret (string-trim
+                   (shell-command-to-string
+                    (format "security find-generic-password -s %s -a %s -w 2>/dev/null"
+                            (shell-quote-argument service)
+                            (shell-quote-argument account))))))
+      (unless (string-empty-p secret) secret)))
+
+  ;; One-way: wci.org is the source of truth, pushed to the work Google calendar,
+  ;; so edits in Calendar never rewrite the org file. org-caldav only tracks events
+  ;; it created, so the calendar's own events are never touched.
+  (setq org-caldav-url 'google
+        org-caldav-calendar-id "esimkin@westcoastinformatics.com"
+        org-caldav-oauth2-client-id (my/keychain-secret "org-caldav-google" "client-id")
+        org-caldav-oauth2-client-secret (my/keychain-secret "org-caldav-google" "client-secret")
+        org-caldav-files '("~/org/wci.org")
+        org-caldav-inbox nil              ; one-way sync never writes calendar events back
+        org-caldav-sync-direction 'org->cal
+        org-caldav-delete-calendar-entries 'always
+        org-caldav-save-directory (expand-file-name "org-caldav/" doom-data-dir)
+        ;; Recurring meetings come from invites already on the calendar; skip them
+        ;; along with finished tasks. `todo' must come last: Org's skip check only
+        ;; reads it when nothing follows it in the list.
+        org-caldav-skip-conditions '(regexp "<[^>]*[.+]?\\+[0-9]+[hdwmy][^>]*>"
+                                     todo done)
+        org-icalendar-timezone "America/Chicago"
+        org-icalendar-include-todo nil
+        org-icalendar-use-scheduled '(event-if-todo event-if-not-todo)
+        org-icalendar-use-deadline nil
+        ;; Only SCHEDULED entries become events, not day headings or dated notes.
+        org-icalendar-with-timestamps nil)
+
+  ;; oauth2 0.19 dropped `oauth2-url-retrieve-synchronously', which org-caldav still
+  ;; calls for every request. Recreate it: refresh the access token when it has
+  ;; expired (oauth2 caches it per host), then send it as a bearer header.
+  (unless (fboundp 'oauth2-url-retrieve-synchronously)
+    (defun oauth2-url-retrieve-synchronously (token url &optional request-method
+                                                    request-data request-extra-headers)
+      "Retrieve URL with TOKEN's access token, refreshing the token when expired."
+      (let* ((host (url-host (url-generic-parse-url url)))
+             (fresh-token
+              (or (oauth2-refresh-access token host)
+                  (user-error "Google sign-in expired; run `org-caldav-sync' to sign in again")))
+             (url-request-method request-method)
+             (url-request-data request-data)
+             (url-request-extra-headers
+              (cons (cons "Authorization"
+                          (concat "Bearer " (oauth2-token-access-token fresh-token)))
+                    request-extra-headers)))
+        (url-retrieve-synchronously url))))
+
+  ;; `my/org-agenda-skip-cancelled' (the global agenda skip function) also makes
+  ;; `org-map-entries' skip CANCELLED entries, so org-caldav neither gives them an
+  ;; ID nor removes them, yet the export still includes them and the sync fails with
+  ;; "Could not find UID". Turn the agenda filter off while org-caldav exports.
+  (defun my/org-caldav-without-agenda-skip (export &rest args)
+    "Call EXPORT with ARGS without the global agenda skip function."
+    (let ((org-agenda-skip-function-global nil))
+      (apply export args)))
+  (advice-add 'org-caldav-generate-ics :around #'my/org-caldav-without-agenda-skip)
+
+  (defun my/org-caldav-prepare-events (ics-buffer)
+    "Mark every event in ICS-BUFFER free, so coworkers still see the time as open,
+and drop the \"S: \" Org puts before titles of events made from SCHEDULED."
+    (with-current-buffer ics-buffer
+      (save-excursion
+        (goto-char (point-min))
+        (while (re-search-forward "^BEGIN:VEVENT\r?$" nil t)
+          (insert "\nTRANSP:TRANSPARENT"))
+        (goto-char (point-min))
+        (while (re-search-forward "^SUMMARY:S: " nil t)
+          (replace-match "SUMMARY:" t t))))
+    ics-buffer)
+  (advice-add 'org-caldav-generate-ics :filter-return #'my/org-caldav-prepare-events))
+#+end_src
+*** Org TODO keywords
+#+begin_src elisp :tangle config.el
+(setq org-todo-keywords
+      '((sequence "TODO(t)" "IN-PROGRESS(i)" "WAITING(w/!)" "|" "DONE(d@/)" "CANCELLED(c)")))
+#+end_src
+Hide CANCELLED entries from the agenda; DONE ones stay as a record of finished work.
+#+begin_src elisp :tangle config.el
+(defun my/org-agenda-skip-cancelled ()
+  "Skip agenda entries whose TODO state is CANCELLED."
+  (when (equal (org-get-todo-state) "CANCELLED")
+    (or (outline-next-heading) (point-max))))
+
+(setq org-agenda-skip-function-global #'my/org-agenda-skip-cancelled)
 #+end_src
 ** Org Journal
 Install
@@ -1064,6 +1176,21 @@ ln -sfn "$HOME/Library/Mobile Documents/com~apple~CloudDocs/$FOLDER" "$HOME/$FOL
 I want to be able to use vim motions when starting magit
 #+begin_src elisp :tangle config.el
 (add-hook! 'magit-status-mode-hook #'evil-normal-state)
+#+end_src
+
+In a diff, TAB opens the file at that line in another window, instead of folding the section, scrolled so the line sits on the same screen row as the cursor in the diff.
+#+begin_src elisp :tangle config.el
+(defun my/magit-diff-visit-file-other-window-aligned ()
+  "Visit the file at point in another window, with its line on the same screen row as point."
+  (interactive)
+  (let ((diff-row (cdr (posn-col-row (posn-at-point)))))
+    (call-interactively #'magit-diff-visit-file-other-window)
+    (recenter diff-row)))
+
+(after! magit
+  (map! :map magit-diff-mode-map
+        :n "TAB" #'my/magit-diff-visit-file-other-window-aligned
+        :n "<tab>" #'my/magit-diff-visit-file-other-window-aligned))
 #+end_src
 
 ** Claude Code
