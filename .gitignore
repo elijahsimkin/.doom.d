@@ -4,3 +4,9 @@
 tmp/
 !config.org
 *.el
+
+# Legacy files generated while tangling agents.org.
+/src_elisp{TANGLE-*}
+
+# Handwritten regression tests are source, not tangle output.
+!/tests/*.el
