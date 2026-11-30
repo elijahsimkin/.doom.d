@@ -853,6 +853,14 @@ To add visual line mode we can just tangle this into the config
 Or turn on visual-line-mode globally/in text modes
 ~~(add-hook 'text-mode-hook #'visual-line-mode)~~
 
+Evil moves by logical lines even when =visual-line-mode= is on, so =j=/=k=, =0=/=^=/=$=,
+=D=, =C= etc. skip over the wrapped parts. =evil-respect-visual-line-mode= makes Evil remap
+those motions to their visual-line versions in any buffer with =visual-line-mode= on.
+Evil only reads it when it loads, so it has to be set in =init.el=.
+#+begin_src elisp :tangle init.el
+(setq evil-respect-visual-line-mode t)
+#+end_src
+
 Without the following configuration, relative line numbers will include folded content
 but jumping jumps over folded content (e.g. 9k will count the fold as 1 line). To fix this:
 #+begin_src elisp :tangle config.el
@@ -899,6 +907,13 @@ but jumping jumps over folded content (e.g. 9k will count the fold as 1 line). T
     )
 )
 #+end_src
+** Dired directly to org
+#+begin_src elisp :tangle config.el
+(map! :g "C-c d" (cmd! (dired org-directory)))
+#+end_src
+
+#+RESULTS:
+
 ** Org Scheduling
 #+begin_src elisp :tangle packages.el
 (package! org-auto-scheduler
@@ -1069,6 +1084,31 @@ This tracks time that is still being clocked (i.e. see how much time you're rack
 #+begin_src elisp :tangle config.el
 (setq org-clock-report-include-clocking-task t)
 #+end_src
+** Org Capture
+Give it something that doesn't conflict.
+#+begin_src elisp :tangle config.el
+(map! :g "C-x x" #'org-capture)
+#+end_src
+Add locations to save to
+#+begin_src elisp :tangle config.el
+(setq org-capture-templates
+      '(("h" "Future Home" entry
+         (file+headline "~/org/projects.org" "Home Improvement")
+         "* ?\n  %U\n")
+
+        ("p" "3D Print" entry
+         (file+headline "~/org/projects.org" "3D Print")
+         "* ?\n  %U\n")
+
+        ("t" "Todo" entry
+         (file+headline "~/org/todo.org")
+         "* TODO ?\n %U\n")
+
+        ("j" "Journal Entry" entry
+         (file+headline "~/org/journal.org" "Journal")
+         "* %<%Y-%m-%d %H:%M> \n%?")))
+#+end_src
+
 * Mail
 If I want to enable email. Just add + after the #
 #begin_src elisp :tangle init.el
@@ -1116,13 +1156,21 @@ We want to restore / add some of the functionality from neovim.
   #+end_src
 + Try to emulate the oil behavior to return to file explorer while in file by pressing -
   #+begin_src elisp :tangle config.el
-  (map! :map text-mode-map
-      :n (kbd "-") (lambda ()
-                      (interactive)
-                      (if buffer-file-name
-                          (dired (file-name-directory buffer-file-name))
-                          (dired default-directory)
-                      )))
+  (map! :n (kbd "-") #'dired-jump)
+  #+end_src
++ Open dired at the project root when switching projects instead of prompting for a file
+  #+begin_src elisp :tangle config.el
+  (setq +workspaces-switch-project-function #'dired)
+  #+end_src
++ Show line numbers in dired so relative motions like ~5j~ are easy to count
+  #+begin_src elisp :tangle config.el
+  (add-hook 'dired-mode-hook #'display-line-numbers-mode)
+  #+end_src
++ Treat ~_~ as part of a word like vim's default ~iskeyword~, so ~w~, ~e~, ~b~ and ~iw~ don't stop at it
+  #+begin_src elisp :tangle config.el
+  (defun my/set-underscore-as-word-char ()
+    (modify-syntax-entry ?_ "w"))
+  (add-hook 'after-change-major-mode-hook #'my/set-underscore-as-word-char)
   #+end_src
 + Add mapping to enter evil normal mode
   We are running into a problem in org agenda where we can't do ~vd~ or things like that to see what's going on. To remedy this, we add a global keymap to enter evil normal mode.

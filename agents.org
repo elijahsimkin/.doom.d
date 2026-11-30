@@ -1,44 +1,40 @@
 #+title: Agents
 
-#+begin_src md :tangle ~/.claude/CLAUDE.md
-# Behavior Guide
-For smaller tasks where an agent with less context would still perform fine, delegate to an agent with smaller context and/or who is not as intelligent who will report back to you to avoid avoid polluting main context with subtask related information or wasting tokens. Make sure to save the chain of thought though so if you need to consult it later, you can.
+* Behavior Instructions
 
-Delegate artifact creation to sub-agents.
+#+begin_src md :noweb-ref behavior-instructions
+# Behavior Instructions
+
 #+end_src
 
-#+name: agentsfile
-#+begin_src md
+** Deliverables
+
+#+begin_src md :noweb-ref behavior-instructions
+## Deliverables
+
+Create a deliverable only when the user directly requests it or confirms a proposed deliverable. If a deliverable would help and the user has asked only for information or advice, ask for confirmation before creating it.
+
+#+end_src
+
+* Style Guide
+
+#+begin_src md :noweb-ref agentsfile
 # Style Guide
-Anti-patterns:
-## Magic Values
-### Magic Numbers
-Bad:
 
-    if (account.getStatus().equals("dormant")) {
-      fee = account.getBalance() * 0.0125;
-    }
-Good:
+#+end_src
 
-    final String dormantStatus = "dormant";
-    final double dormantAccountFeeRate = 0.0125;
-### Magic Conditions
-Bad:
+** Naming Guide
 
-    if (!CollectionUtils.isEmpty(pendingTrades)) {
-      for (final Trade pendingTrade : pendingTrades) {
-        ledger.record(pendingTrade);
-      }
-    }
-Good:
+#+begin_src md :noweb-ref agentsfile
+## Naming Guide
 
-    final bool hasTradesToRecord = !CollectionUtils.isEmpty(pendingTrades);
-    if (shouldRecordTrades) {
-      for (final Trade pendingTrade : pendingTrades) {
-        ledger.record(pendingTrade);
-      }
-    }
-# Naming Guide
+#+end_src
+
+*** Types and Intent
+
+#+begin_src md :noweb-ref agentsfile
+### Types and Intent
+
 In typed languages, use types to convey type information.
 Bad:
 
@@ -63,33 +59,53 @@ Best (in languages with type aliasing, using when makes sense in context. Don't 
     using ShouldBeKilled = bool;
     Map<ProcessId, ShouldBeKilled> shouldKillProcessId;
 
-Variable, function and class names should broadly follow these rules:
+#+end_src
+
+*** Function and Variable Names
+
+#+begin_src md :noweb-ref agentsfile
+### Function and Variable Names
 
 Functions should be a verb.
 Variables should be nouns.
 
-Prefixes:
-Data retrieval
+#+end_src
+
+*** Name Prefixes
+
+#+begin_src md :noweb-ref agentsfile
+### Name Prefixes
+
+**Data retrieval**
+
  - `get` When getting or computing a local value
  - `fetch` when going out to retrieve a value
 
-Predicates variables
+**Predicate variables**
+
  - `is`
  - `has`
-
  - `should` used to indicate whether or not a set of actions should proceed.
 
-Predicate functions (these help us intellisense search)
+**Predicate functions** (for IntelliSense search)
+
  - `getIs`
  - `getHas`
  - `getShould`
 
-Data setting:
+**Data setting**
+
  - `set`
 
- Avoid using "not" in the name. That can be conveyed with '!' (unless working in high performance code where ! operation is less expensive than caching it).
+Avoid using "not" in the name. That can be conveyed with '!' (unless working in high performance code where ! operation is less expensive than caching it).
 
+#+end_src
+
+*** Conditions Are Predicates
+
+#+begin_src md :noweb-ref agentsfile
 ### Conditions Are Predicates
+
 A query, filter, or matcher stands for a yes/no condition, so name it like a predicate (`is`, `has`,
 `should`), even though its type isn't `boolean`. Spell out what is compared to what.
 
@@ -105,7 +121,13 @@ Best:
 
     final Filter hasCurrencyMatchingAccountCurrency = Filters.equal("currency", accountCurrency);
 
-### Name Functions For What They Return
+#+end_src
+
+*** Name Functions for What They Return
+
+#+begin_src md :noweb-ref agentsfile
+### Name Functions for What They Return
+
 Name a function for its result, not for the data structure it walks. If it checks a collection,
 say whether one item or every item has to match.
 
@@ -116,49 +138,21 @@ Bad:
 Good:
 
     Filter getAccountsWithAnyHoldingMatching(Filter condition)
-# Testing
-## Testing Naming Guide
 
-The name of a test should be ideally tell the reader what feature it is testing, what it is actually testing, and what it is expecting.
+#+end_src
 
-Bad:
-testTransferAmount
+** Code Structure
 
-Better:
-testTransferAmountTooSmall
+#+begin_src md :noweb-ref agentsfile
+## Code Structure
 
-Best:
-testTransferAmountTooSmallThrowsErrors
+#+end_src
 
-,*Make sure to use the idioms of the testing framework you're using.* So in Java you might do `testTransferAmountTooSmallThrowsErrors` while in Jest you might do `describe("Transfer", () => it("errors if amount is too small")`.
-## Splitting Tests
-Each test should test one "thing". That way if that thing fails, we can pinpoint very easily where it is. This is also better for running in parallel.
+*** Switches vs. Dynamic Dispatch
 
-Bad:
-testTransferCurrencyDefaultsAndRejectsUnknown
+#+begin_src md :noweb-ref agentsfile
+### Switches vs. Dynamic Dispatch
 
-Better:
-testNullTransferCurrencyDefaultsToAccountCurrency
-testUnknownTransferCurrencyThrowsErrors
-...
-# Anti-patterns
-## Empty ifs, magic conditions
-Bad:
-
-    if ("".equals(memo) && transfer.getTags().isEmpty()) {
-      // nothing to annotate
-    } else {
-      statement.add(getAnnotation(transfer, memo));
-    }
-
-Better:
-
-    final bool shouldAddAnnotation = !("".equals(memo) && transfer.getTags().isEmpty());
-    if (shouldAddAnnotation) {
-      statement.add(getAnnotation(transfer, memo));
-    }
-## Anti-patterns and their fixes
-### Switches vs Dynamic Dispatch
 Since this is not for hyperoptimized code, this is hard to maintain.
 Bad:
 
@@ -201,8 +195,43 @@ This uses dynamic dispatch.
         car.vroom();
     }
 
+#+end_src
+
+*** Prefer Polymorphism over Enums and Enums over Unions
+
+#+begin_src md :noweb-ref agentsfile
+### Prefer Polymorphism over Enums and Enums over Unions
+
+A type union as a behavioral discriminator usually indicates something that can be solved with dynamic dispatch or polymorphism.
+An enum is the preferred option as it allows intellisense auto complete and is a recognized pattern.
+Bad
+
+    type ReachDirection = "both" | "outgoing" | "incoming";
+
+Better
+
+    enum ReachDirection {
+        BOTH,
+        OUTGOING,
+        INCOMING
+    }
+
+#+end_src
+
+*** Avoid Configuration Objects That Select Behavior
+
+#+begin_src md :noweb-ref agentsfile
+### Avoid Configuration Objects That Select Behavior
+
+When an options object selects behavior, consider using a strategy object, a function, or polymorphism.
+
+#+end_src
+
+*** Nesting
+
+#+begin_src md :noweb-ref agentsfile
 ### Nesting
-Principles:
+
 Avoid unnecessary nesting. Avoid having more than one for/while loop in a function. If you have a loop in a function, it should be the main statement of that function.
 
 Use guard clauses
@@ -258,7 +287,20 @@ Best (if code is being reused)
 
 You can also shrink this by having the guards be in their own function, and have them either bubble returns up with booleans or throw errors.
 
+#+end_src
+
+** Formatting
+
+#+begin_src md :noweb-ref agentsfile
+## Formatting
+
+#+end_src
+
+*** Blank Lines Separate Paragraphs
+
+#+begin_src md :noweb-ref agentsfile
 ### Blank Lines Separate Paragraphs
+
 Treat a function body like prose: each paragraph is one step of the logic, and a blank line ends it.
 A reader should be able to skim the first line of each paragraph and follow what the function does.
 
@@ -342,9 +384,133 @@ Setup is one paragraph, the call and reading its result is another.
     final String content = result.getResponse().getContentAsString();
 
 #+end_src
+
+** Testing
+
+#+begin_src md :noweb-ref agentsfile
+## Testing
+
+#+end_src
+
+*** Test Names
+
+#+begin_src md :noweb-ref agentsfile
+### Test Names
+
+The name of a test should be ideally tell the reader what feature it is testing, what it is actually testing, and what it is expecting.
+
+Bad:
+testTransferAmount
+
+Better:
+testTransferAmountTooSmall
+
+Best:
+testTransferAmountTooSmallThrowsErrors
+
+,*Make sure to use the idioms of the testing framework you're using.* So in Java you might do `testTransferAmountTooSmallThrowsErrors` while in Jest you might do `describe("Transfer", () => it("errors if amount is too small")`.
+
+#+end_src
+
+*** Splitting Tests
+
+#+begin_src md :noweb-ref agentsfile
+### Splitting Tests
+
+Each test should test one "thing". That way if that thing fails, we can pinpoint very easily where it is. This is also better for running in parallel.
+
+Bad:
+testTransferCurrencyDefaultsAndRejectsUnknown
+
+Better:
+testNullTransferCurrencyDefaultsToAccountCurrency
+testUnknownTransferCurrencyThrowsErrors
+...
+
+#+end_src
+
+** Anti-patterns
+
+#+begin_src md :noweb-ref agentsfile
+## Anti-patterns
+
+#+end_src
+
+*** Magic Values
+
+#+begin_src md :noweb-ref agentsfile
+### Magic Values
+
+#+end_src
+
+**** Magic Numbers
+
+#+begin_src md :noweb-ref agentsfile
+#### Magic Numbers
+
+Bad:
+
+    if (account.getStatus().equals("dormant")) {
+      fee = account.getBalance() * 0.0125;
+    }
+Good:
+
+    final String dormantStatus = "dormant";
+    final double dormantAccountFeeRate = 0.0125;
+
+#+end_src
+
+**** Magic Conditions
+
+#+begin_src md :noweb-ref agentsfile
+#### Magic Conditions
+
+Bad:
+
+    if (!CollectionUtils.isEmpty(pendingTrades)) {
+      for (final Trade pendingTrade : pendingTrades) {
+        ledger.record(pendingTrade);
+      }
+    }
+Good:
+
+    final bool hasTradesToRecord = !CollectionUtils.isEmpty(pendingTrades);
+    if (shouldRecordTrades) {
+      for (final Trade pendingTrade : pendingTrades) {
+        ledger.record(pendingTrade);
+      }
+    }
+
+#+end_src
+
+*** Empty Branches
+
+#+begin_src md :noweb-ref agentsfile
+### Empty Branches
+
+Bad:
+
+    if ("".equals(memo) && transfer.getTags().isEmpty()) {
+      // nothing to annotate
+    } else {
+      statement.add(getAnnotation(transfer, memo));
+    }
+
+Better:
+
+    final bool shouldAddAnnotation = !("".equals(memo) && transfer.getTags().isEmpty());
+    if (shouldAddAnnotation) {
+      statement.add(getAnnotation(transfer, memo));
+    }
+
+#+end_src
+
+* Tangle targets
+
 #+begin_src md :tangle ~/.claude/CLAUDE.md :noweb yes
 <<agentsfile>>
 #+end_src
 #+begin_src md :tangle (if (file-directory-p "~/.codex") "~/.codex/AGENTS.md" "no")) :noweb yes
+<<behavior-instructions>>
 <<agentsfile>>
 #+end_src

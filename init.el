@@ -214,6 +214,8 @@
        ghostel           ; the best terminal emulation in Emacs
 )
 
+(setq evil-respect-visual-line-mode t)
+
 (doom! :lang
        (org +pretty)               ; organize your plain life in plain text
 )

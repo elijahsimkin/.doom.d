@@ -5,13 +5,6 @@
 (defun my/gui-p ()
   (display-graphic-p))
 
-(defun my/ghostty-p ()
-  (and (not (display-graphic-p)) ; returns true if using gui
-       (or (equal (getenv "TERM_PROGRAM") "ghostty")
-           (equal (getenv "TERM_PROGRAM") "xterm-ghostty"))))
-(defun my/gui-p ()
-  (display-graphic-p))
-
 (setq display-line-numbers-type 'relative)
 
 (map! :leader :desc "Open code action menu" :n "c a" #'lsp-execute-code-action)
@@ -492,6 +485,8 @@ model sees them anyway."
     )
 )
 
+(map! :g "C-c d" (cmd! (dired org-directory)))
+
 (use-package! org-auto-scheduler
   :preface (setq load-prefer-newer t)
   :demand t
@@ -615,6 +610,25 @@ and drop the \"S: \" Org puts before titles of events made from SCHEDULED."
 
 (setq org-clock-report-include-clocking-task t)
 
+(map! :g "C-x x" #'org-capture)
+
+(setq org-capture-templates
+      '(("h" "Future Home" entry
+         (file+headline "~/org/projects.org" "Home Improvement")
+         "* ?\n  %U\n")
+
+        ("p" "3D Print" entry
+         (file+headline "~/org/projects.org" "3D Print")
+         "* ?\n  %U\n")
+
+        ("t" "Todo" entry
+         (file+headline "~/org/todo.org")
+         "* TODO ?\n %U\n")
+
+        ("j" "Journal Entry" entry
+         (file+headline "~/org/journal.org" "Journal")
+         "* %<%Y-%m-%d %H:%M> \n%?")))
+
 ;;; Mail
 
 (after! mu4e
@@ -640,13 +654,15 @@ and drop the \"S: \" Org puts before titles of events made from SCHEDULED."
 
 (map! :nv (kbd "s") #'evil-substitute)
 
-(map! :map text-mode-map
-    :n (kbd "-") (lambda ()
-                    (interactive)
-                    (if buffer-file-name
-                        (dired (file-name-directory buffer-file-name))
-                        (dired default-directory)
-                    )))
+(map! :n (kbd "-") #'dired-jump)
+
+(setq +workspaces-switch-project-function #'dired)
+
+(add-hook 'dired-mode-hook #'display-line-numbers-mode)
+
+(defun my/set-underscore-as-word-char ()
+  (modify-syntax-entry ?_ "w"))
+(add-hook 'after-change-major-mode-hook #'my/set-underscore-as-word-char)
 
 (map! :nivomorg (kbd "C-c C-\\") #'evil-normal-state)
 
