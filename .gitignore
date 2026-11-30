@@ -4,6 +4,7 @@
 tmp/
 !config.org
 *.el
+!/machine.example.el
 
 # Legacy files generated while tangling agents.org.
 /src_elisp{TANGLE-*}

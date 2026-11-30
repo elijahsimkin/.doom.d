@@ -6,35 +6,14 @@ generates `init.el`, `config.el`, `packages.el`, `cli.el`, and the files under
 
 ## Select groups for each machine
 
-Create `machine.el` in this directory to select optional groups. This file is
-local to each machine and ignored by Git. Without it, only the core configuration
-is enabled.
+Copy `machine.example.el` to `machine.el` in this directory, then uncomment the
+groups you want on that machine. The sample shows this work laptop’s selection
+and lists every available group. `machine.el` is local to each machine and
+ignored by Git. Without it, only the core configuration is enabled.
 
-For example, a work laptop can use:
-
-```elisp
-;;; machine.el -*- lexical-binding: t; -*-
-(doom! :my
-       java
-       llm-completion
-       wci
-       claude
-       org-scheduler
-       org-journal
-       ticket-captures
-       daily-captures
-       meeting-captures)
-```
-
-A personal laptop can use:
-
-```elisp
-;;; machine.el -*- lexical-binding: t; -*-
-(doom! :my
-       personal-captures
-       org-journal
-       music)
-```
+For a personal laptop, start from the sample and comment out the work groups;
+uncomment `personal-captures` and any other groups you use there, such as
+`org-journal` or `music`.
 
 Available groups are `java`, `typescript`, `llm-completion`, `mail`, `wci`,
 `claude`, `org-scheduler`, `org-journal`, `personal-captures`, `ticket-captures`,
