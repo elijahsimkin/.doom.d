@@ -1,4 +1,5 @@
 #+title: Config
+#+property: header-args :mkdirp yes
 * Preamble
 Since I switch between GUI and Ghostty, some configurations are specific to each. I have created two predicates to represent each side.
 
@@ -27,6 +28,27 @@ This can then be used like:
 or
 ~~(when (my/gui-p)
 (message "Running in GUI"))~~
+
+* Machine Modules
+Everything in this file that isn't in a module loads on every machine. Optional
+groups are Doom modules under =modules/my/=, so a machine only downloads the
+packages of the modules it turns on.
+
+Each machine lists what it wants in =machine.el= (git-ignored, so not synced).
+Without that file the machine gets only the core config. After changing it, run
+=doom sync=: it installs newly enabled packages and removes disabled ones.
+
+Available modules: =java=, =typescript=, =llm-completion=, =mail=, =wci=,
+=claude=, =org-scheduler=, =org-journal=, =personal-captures=, =music=.
+A personal module that needs a Doom module (like =java=) turns it on itself; see
+the end of the =INIT.EL= section.
+#+begin_src elisp :tangle no
+;;; machine.el -*- lexical-binding: t; -*-
+(doom! :my
+       java
+       wci
+       claude)
+#+end_src
 
 * Code
 ** Visuals
@@ -106,14 +128,9 @@ Comments written while the mode is on stay visible until it is toggled again."
 (map! :leader :desc "Hide comments" "t /" #'my/hide-comments-mode)
 #+end_src
 ** Java
-Enable Java
-#+begin_src elisp :tangle init.el
-(doom!
-:lang
-(java +lsp))
-#+end_src
+Enable with =:my java= in =machine.el=. It turns on =:lang (java +lsp)= too.
 
-#+begin_src elisp :tangle config.el
+#+begin_src elisp :tangle modules/my/java/config.el
 (after! lsp-java
   ;; JVM used to launch JDTLS
   (setq lsp-java-java-path
@@ -126,7 +143,7 @@ Enable Java
 #+end_src
 *** Configure the Java debugger
 **** Configure the actual debugger
-#+begin_src elisp :tangle config.el
+#+begin_src elisp :tangle modules/my/java/config.el
 (after! dap-mode
   (require 'dap-java)
 
@@ -141,7 +158,7 @@ Enable Java
 (dap-tooltip-mode 1))
 #+end_src
 **** Add keybindings
-#+begin_src elisp :tangle config.el
+#+begin_src elisp :tangle modules/my/java/config.el
 (after! dap-mode
   (map! :leader
         (:prefix ("d" . "debug")
@@ -167,17 +184,48 @@ Enable Java
 
 #+RESULTS:
 
+** TypeScript
+Enable with =:my typescript= in =machine.el=. It turns on =:lang (javascript +lsp)= too.
+
+Use tsgo (TypeScript's Go-native server, =npm i -g @typescript/native-preview=).
+lsp-mode ranks it below ts-ls, so turn off the older servers to let tsgo win.
+#+begin_src elisp :tangle modules/my/typescript/config.el
+(after! lsp-mode
+  (dolist (replaced-by-tsgo '(ts-ls jsts-ls))
+    (add-to-list 'lsp-disabled-clients replaced-by-tsgo)))
+#+end_src
+
+lsp-mode advertises =inlineCompletion= as an empty list, which is sent as JSON
+=null=. tsgo rejects a null there and fails to initialize, so drop the key.
+#+begin_src elisp :tangle modules/my/typescript/config.el
+(defun my/lsp-drop-null-inline-completion (capabilities)
+  "Return CAPABILITIES without a null textDocument.inlineCompletion entry."
+  (let* ((text-document (alist-get 'textDocument capabilities))
+         (has-null-inline-completion
+          (and (assq 'inlineCompletion text-document)
+               (null (alist-get 'inlineCompletion text-document)))))
+    (if (not has-null-inline-completion)
+        capabilities
+      (cons (cons 'textDocument
+                  (assq-delete-all 'inlineCompletion (copy-alist text-document)))
+            (assq-delete-all 'textDocument (copy-alist capabilities))))))
+
+(after! lsp-mode
+  (advice-add 'lsp--client-capabilities
+              :filter-return #'my/lsp-drop-null-inline-completion))
+#+end_src
+
 ** LLM Auto completion
 For LLM auto completion (think Copilot), I have installed
 
 Download to packages.el ellama and the required LLM backend
-#+begin_src elisp :tangle packages.el
+#+begin_src elisp :tangle modules/my/llm-completion/packages.el
 (package! minuet
   :recipe (:host github :repo "milanglacier/minuet-ai.el"))
 #+end_src
 
 Now to configure it
-#+begin_src elisp :tangle config.el
+#+begin_src elisp :tangle modules/my/llm-completion/config.el
 (use-package! minuet
   :defer t
   :init
@@ -231,7 +279,7 @@ nothing extra and jumping elsewhere still tells the model what you just did.
 =M-i= (or =SPC l c=) requests a suggestion on demand, and =M-I=
 (or =SPC l i=) asks what you want in the minibuffer and adds it as a TODO comment
 above the cursor line.
-#+begin_src elisp :tangle config.el
+#+begin_src elisp :tangle modules/my/llm-completion/config.el
 (defvar my/minuet-max-symbols 80
   "Maximum number of buffer symbols sent to the LLM as context.")
 (defvar my/minuet-symbol-refresh-interval 5
@@ -460,7 +508,7 @@ let it use things like Ripgrep or git ls-diff for finding files.
 #+end_src
 
 * Email
-#+begin_src elisp :tangle config.el
+#+begin_src elisp :tangle modules/my/mail/config.el
 (add-to-list 'load-path "/opt/homebrew/Cellar/mu/1.14.3/share/emacs/site-lisp/mu/mu4e")
 (require 'mu4e)
 #+end_src
@@ -621,7 +669,7 @@ To control frames, I have added super (cmd )
        ;;idris             ; a language you can depend on
        ;;json              ; At least it ain't XML
        ;;janet             ; Fun fact: Janet is me!
-       (java +lsp)       ; the poster child for carpal tunnel syndrome
+       ;;(java +lsp)     ; enabled per machine in machine.el
        ;;javascript        ; all(hope(abandon(ye(who(enter(here))))))
        ;;julia             ; a better, faster MATLAB
        ;;kotlin            ; a better, slicker Java(Script)
@@ -674,6 +722,22 @@ To control frames, I have added super (cmd )
        :config
        literate
        (default +bindings +smartparens))
+
+;; Per-machine modules (not synced). See the "Machine Modules" section.
+(load (expand-file-name "machine.el" doom-user-dir) t)
+
+;; Doom modules that a personal module needs, so machine.el only lists :my modules.
+(defun my/getIs-personal-module-enabled (module)
+  ;; `doom-modules' is only built while `doom sync' reads this file; at startup
+  ;; it is nil and the module list comes from the generated profile instead.
+  (let ((has-module-table (hash-table-p doom-modules)))
+    (and has-module-table
+         (doom-module-active-p :my module))))
+
+(when (my/getIs-personal-module-enabled 'java)
+  (doom! :lang (java +lsp)))
+(when (my/getIs-personal-module-enabled 'typescript)
+  (doom! :lang (javascript +lsp)))
 #+end_src
 * Doom Guide
 ** Package Installation
@@ -914,7 +978,7 @@ Add org file locations
 #+RESULTS:
 
 ** Org Scheduling
-#+begin_src elisp :tangle packages.el
+#+begin_src elisp :tangle modules/my/org-scheduler/packages.el
 (package! org-auto-scheduler
   :recipe (:host github
            :repo "elijahsimkin/org-auto-scheduler"
@@ -926,7 +990,7 @@ Add org file locations
            :build (:not compile)))
 (package! log4e)
 #+end_src
-#+begin_src elisp :tangle config.el
+#+begin_src elisp :tangle modules/my/org-scheduler/config.el
 (use-package! org-auto-scheduler
   :preface (setq load-prefer-newer t)
   :demand t
@@ -940,18 +1004,18 @@ Add org file locations
 #+end_src
 ** Org Journal
 Install
-#+begin_src elisp :tangle packages.el
+#+begin_src elisp :tangle modules/my/org-journal/packages.el
 (package! org-journal)
 #+end_src
 Configure Package
-#+begin_src elisp :tangle config.el
+#+begin_src elisp :tangle modules/my/org-journal/config.el
 (after! org-journal
                      (setq org-journal-dir "~/org/journal/"
                            org-journal-file-format "%Y_%m_%d.org"
                           org-journal-enable-agenda-integration t))
 #+end_src
 Set up keybinds
-#+begin_src elisp :tangle config.el
+#+begin_src elisp :tangle modules/my/org-journal/config.el
 (map! :leader
       (:prefix ("o" . "org mode")
                (:prefix ("j" . "org-mode journal")
@@ -980,21 +1044,144 @@ Give it something that doesn't conflict.
 Add locations to save to
 #+begin_src elisp :tangle config.el
 (setq org-capture-templates
-      '(("h" "Future Home" entry
-         (file+headline "~/org/projects.org" "Home Improvement")
-         "* ?\n  %U\n")
+      '(("t" "Todo" entry
+         (file "~/org/todo.org")
+         "* TODO %?\n %U\n")))
+#+end_src
+Personal templates live in =:my personal-captures=. Machine modules add theirs
+after =org-capture= loads, so the core list above must be set before then.
+#+begin_src elisp :tangle modules/my/personal-captures/config.el
+(defconst my/personal-capture-templates
+  '(("h" "Future Home" entry
+     (file+headline "~/org/projects.org" "Home Improvement")
+     "* %?\n  %U\n")
 
-        ("p" "3D Print" entry
-         (file+headline "~/org/projects.org" "3D Print")
-         "* ?\n  %U\n")
+    ("p" "3D Print" entry
+     (file+headline "~/org/projects.org" "3D Print")
+     "* %?\n  %U\n")
 
-        ("t" "Todo" entry
-         (file+headline "~/org/todo.org")
-         "* TODO ?\n %U\n")
+    ("c" "Car" entry
+     (file+headline "~/org/projects.org" "Car")
+     "* %?\n  %U\n")
 
-        ("j" "Journal Entry" entry
-         (file+headline "~/org/journal.org" "Journal")
-         "* %<%Y-%m-%d %H:%M> \n%?")))
+    ("k" "Child Rearing" entry
+     (file+headline "~/org/projects.org" "Child Rearing")
+     "* %?\n  %U\n")
+
+    ("g" "General Project" entry
+     (file+headline "~/org/projects.org" "General")
+     "* %?\n  %U\n")
+
+    ("i" "Idea" entry
+     (file+headline "~/org/projects.org" "Ideas")
+     "* %?\n  %U\n")
+
+    ("j" "Journal Entry" entry
+     (file+headline "~/org/journal.org" "Journal")
+     "* %<%Y-%m-%d %H:%M> \n%?")))
+
+(after! org-capture
+  (dolist (template my/personal-capture-templates)
+    (add-to-list 'org-capture-templates template t)))
+#+end_src
+
+#+RESULTS:
+
+* Music
+LilyPond support. Enable with =:my music= in =machine.el=.
+#+begin_src elisp :tangle modules/my/music/config.el
+(defconst my/lilypond-mode-directory
+  "/opt/homebrew/share/emacs/site-lisp/lilypond")
+
+(defvar my/lilypond-executable
+  (or (executable-find "lilypond") "/opt/homebrew/bin/lilypond"))
+
+(defun my/lilypond-installed-p ()
+  "Return non-nil when LilyPond and its Emacs mode are installed."
+  (and (file-executable-p my/lilypond-executable)
+       (file-directory-p my/lilypond-mode-directory)))
+
+(defun my/enable-lilypond-font-lock ()
+  "Enable font-lock in a LilyPond editing buffer."
+  (font-lock-mode 1)
+  (font-lock-ensure))
+
+(defun my/configure-lilypond-org ()
+  "Configure Org source blocks for LilyPond."
+  (add-to-list 'org-src-lang-modes '("lilypond" . lilypond))
+  (add-to-list 'org-src-lang-modes '("ly" . lilypond))
+  (setq org-src-fontify-natively t
+        org-src-tab-acts-natively t)
+  (add-hook 'lilypond-mode-hook #'my/enable-lilypond-font-lock)
+  (map! :map org-mode-map :leader "m x" #'my/handle-music-transcription))
+
+(defun my/configure-lilypond-babel ()
+  "Configure Org Babel to use the installed LilyPond executable."
+  (setq org-babel-lilypond-ly-command my/lilypond-executable))
+
+(define-minor-mode my/lilypond-support-mode
+  "Enable LilyPond support when LilyPond is installed."
+  :global t
+  :init-value nil
+  :lighter " Lily"
+  (if (not my/lilypond-support-mode)
+      (message "LilyPond support disabled")
+    (unless (my/lilypond-installed-p)
+      (setq my/lilypond-support-mode nil)
+      (user-error "LilyPond is not installed; support remains disabled"))
+
+    (add-to-list 'load-path my/lilypond-mode-directory)
+    (load "lilypond-init")
+
+    (with-eval-after-load 'org-src
+      (my/configure-lilypond-org))
+    (with-eval-after-load 'ob-lilypond
+      (my/configure-lilypond-babel))))
+
+(when (my/lilypond-installed-p)
+  (my/lilypond-support-mode 1))
+
+#+end_src
+
+#+begin_src elisp :tangle modules/my/music/config.el
+(defun my/get-octaves (note)
+    "NOTE Get octave displacement #."
+    (apply #'+
+           (mapcar
+            (lambda (c) (cond
+                         ((eq c ?\') 1)
+                         ((eq c ?\,) -1)
+                         (t 0)))
+            note)))
+(defun my/may-be-a-note (note)
+  (if (string-match-p "[a-grs]\d?\\(is\|es\\\)*" note) 1 0))
+(defun my/get-note-numerical-value (note)
+    "Returns the note as a value from 0-11"
+  )
+(defun my/extract-note (note)
+  (if (my/may-be-a-note note)
+      (match-string 1 note)
+    (error "Cannot extract a note from something that may not be a note")))
+(defun my/get-octave-symbol (octave)
+  (cond
+   ((< octave 0) ?\')
+   ((> octave 0) ?\,)
+   (t "")))
+(defun my/oct-num-to-oct (note octave)
+  "Given a note and an octave, make the correct shape"
+  (concat (my/extract-note note) (make-string octave (my/get-octave-symbol))))
+(defun my/incr-note (note)
+  (let ((note-val (my/get-note-numerical-value note))
+        (note-oct (my/get-octave note))
+        (new-note-val (+ note-val 1)))
+    (progn
+        (if (> new-note-val )
+            (progn
+                (setq note-oct (+ note-oct 1))
+                (setq new-note-val 0)))
+        (concat (my/num-to-note new-note-val) (my/num-to-oct note-oct))))
+  )
+(message "%S" (my/may-be-a-note  "a"))
 #+end_src
 
 * Mail
@@ -1005,7 +1192,7 @@ If I want to enable email. Just add + after the #
        (mu4e +org +gmail)
 #end_src
 
-#+begin_src elisp :tangle config.el
+#+begin_src elisp :tangle modules/my/mail/config.el
 ;;; Mail
 
 (after! mu4e
@@ -1079,7 +1266,7 @@ to load based on your system light/dark setting:
  up the auto-dark' package.
 * WCI Specific Configuration
 ** Build Config
-#+begin_src elisp :tangle config.el
+#+begin_src elisp :tangle modules/my/wci/config.el
 (after! projectile
   (put 'projectile-project-compilation-cmd 'safe-local-variable #'stringp)
   (put 'projectile-project-test-cmd 'safe-local-variable #'stringp)
@@ -1091,6 +1278,16 @@ to load based on your system light/dark setting:
    :compile "GRADLE_USER_HOME=.gradle-home ./gradlew clean build -x zipFile"
    :test "GRADLE_USER_HOME=.gradle-home ./gradlew test"
    :run "GRADLE_USER_HOME=.gradle-home ./gradlew bootRun"))
+#+end_src
+** WCI Captures
+Work capture templates. Edit these to match how you track work.
+#+begin_src elisp :tangle modules/my/wci/config.el
+(after! org-capture
+  (add-to-list 'org-capture-templates
+               '("w" "Work Todo" entry
+                 (file "~/wci/todo.org")
+                 "* TODO %?\n %U\n")
+               t))
 #+end_src
 * iCloud
 I often want many of my folders synced with iCloud but I don't want to change their path from the easy to access =~= ~($HOME)~ directory. MacOS already does this with folders like =~/Documents= which are technically located in the iCloud folder but are accessible from home.
@@ -1118,12 +1315,12 @@ I want to be able to use vim motions when starting magit
 Integrate Claude Code with Emacs using Ghostel as the
 terminal backend.
 
-#+begin_src emacs-lisp :tangle packages.el
+#+begin_src emacs-lisp :tangle modules/my/claude/packages.el
 (package! claude-code
   :recipe (:host github
            :repo "stevemolitor/claude-code.el"))
 #+end_src
-#+begin_src elisp :tangle config.el
+#+begin_src elisp :tangle modules/my/claude/config.el
 (use-package! claude-code
   :config
   (setq claude-code-terminal-backend 'ghostel)
@@ -1135,11 +1332,11 @@ terminal backend.
          :desc "Send region" "r" #'claude-code-send-region)))
 #+end_src
 *** Claude Code IDE
-#+begin_src elisp :tangle packages.el
+#+begin_src elisp :tangle modules/my/claude/packages.el
 (package! claude-code-ide
   :recipe (:host github :repo "manzaltu/claude-code-ide.el"))
 #+end_src
-#+begin_src elisp :tangle config.el
+#+begin_src elisp :tangle modules/my/claude/config.el
 (use-package! claude-code-ide
   :bind ("C-c C-'" . claude-code-ide-menu)
   :config
@@ -1152,14 +1349,14 @@ terminal backend.
 Annotate Git diffs with review comments and collect
 feedback for Claude Code.
 
-#+begin_src emacs-lisp :tangle packages.el
+#+begin_src emacs-lisp :tangle modules/my/claude/packages.el
 (package! hunk-notes
   :recipe (:host github
            :repo "ArthurHeymans/emacs-hunk-notes"
            :files ("*.el")))
 #+end_src
 
-   #+begin_src emacs-lisp :tangle config.el
+   #+begin_src emacs-lisp :tangle modules/my/claude/config.el
 (use-package! hunk-notes
   :after magit
   :config

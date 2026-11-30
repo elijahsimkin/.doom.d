@@ -1,3 +1,91 @@
+(defun my/ghostty-p ()
+  (and (not (display-graphic-p)) ; returns true if using gui
+       (or (equal (getenv "TERM_PROGRAM") "ghostty")
+           (equal (getenv "TERM_PROGRAM") "xterm-ghostty"))))
+(defun my/gui-p ()
+  (display-graphic-p))
+
+(defun my/ghostty-p ()
+  (and (not (display-graphic-p)) ; returns true if using gui
+       (or (equal (getenv "TERM_PROGRAM") "ghostty")
+           (equal (getenv "TERM_PROGRAM") "xterm-ghostty"))))
+(defun my/gui-p ()
+  (display-graphic-p))
+
+(setq display-line-numbers-type 'relative)
+
+(map! :leader :desc "Open code action menu" :n "c a" #'lsp-execute-code-action)
+
+(defvar-local my/hidden-comment-overlays nil
+  "Overlays hiding this buffer's comments while `my/hide-comments-mode' is on.")
+
+(defun my/get-has-lines-to-itself (comment-start comment-end)
+  "Return non-nil when only whitespace shares lines with the comment from COMMENT-START to COMMENT-END."
+  (save-excursion
+    (goto-char comment-start)
+    (skip-chars-backward " \t")
+    (and (bolp)
+         (progn (goto-char comment-end)
+                (or (bolp)
+                    (progn (skip-chars-forward " \t") (eolp)))))))
+
+(defun my/get-comment-region (comment-start)
+  "Return (START . END) of the comment at COMMENT-START.
+A comment with its lines to itself is widened to whole lines so hiding it
+leaves no blank line behind; a trailing comment keeps the code before it."
+  (save-excursion
+    (goto-char comment-start)
+    (unless (forward-comment 1)
+      (goto-char (point-max)))
+    (let ((comment-end (point)))
+      (if (not (my/get-has-lines-to-itself comment-start comment-end))
+          ;; A line comment ends past its newline; keep that newline for the code
+          (cons comment-start (if (bolp) (1- comment-end) comment-end))
+        (unless (bolp)
+          (forward-line 1))
+        (cons (save-excursion (goto-char comment-start) (line-beginning-position))
+              (point))))))
+
+(defun my/make-hiding-overlay (region)
+  "Return an overlay making REGION, a (START . END) pair, invisible."
+  (let ((overlay (make-overlay (car region) (cdr region) nil t nil)))
+    (overlay-put overlay 'invisible t)
+    (overlay-put overlay 'evaporate t)
+    overlay))
+
+(defun my/hide-comments ()
+  "Hide every comment in the buffer, Javadoc included."
+  (save-excursion
+    (goto-char (point-min))
+    (let (comment-start)
+      (while (setq comment-start (comment-search-forward (point-max) t))
+        (let ((region (my/get-comment-region comment-start)))
+          (push (my/make-hiding-overlay region) my/hidden-comment-overlays)
+          (goto-char (cdr region)))))))
+
+(define-minor-mode my/hide-comments-mode
+  "Hide comments, Javadoc included, so only code shows.
+Comments written while the mode is on stay visible until it is toggled again."
+  :lighter " NoComments"
+  (mapc #'delete-overlay my/hidden-comment-overlays)
+  (setq my/hidden-comment-overlays nil)
+  (when my/hide-comments-mode
+    (let ((has-comment-syntax (and comment-start t)))
+      (unless has-comment-syntax
+        (my/hide-comments-mode -1)
+        (user-error "This buffer's mode has no comment syntax")))
+    (comment-normalize-vars)
+    (my/hide-comments)))
+
+(map! :leader :desc "Hide comments" "t /" #'my/hide-comments-mode)
+
+(setq projectile-enable-caching nil)
+(setq projectile-indexing-method 'alien)
+
+(map! :nv (kbd "C-w s-n") #'make-frame-command)
+(map! :nv (kbd "C-w RET") #'make-frame-command)
+(map! :nv (kbd "C-w s-`") #'other-frame)
+
 ;;; $DOOMDIR/config.el -*- lexical-binding: t; -*-
 
 ;; Place your private configuration here! Remember, you do not need to run 'doom
@@ -9,52 +97,13 @@
 ;; (setq user-full-name "John Doe"
 ;;       user-mail-address "john@doe.com")
 
-;; Doom exposes five (optional) variables for controlling fonts in Doom:
-;;
-;; - `doom-font' -- the primary font to use
-;; - `doom-variable-pitch-font' -- a non-monospace font (where applicable)
-;; - `doom-big-font' -- used for `doom-big-font-mode'; use this for
-;;   presentations or streaming.
-;; - `doom-symbol-font' -- for symbols
-;; - `doom-serif-font' -- for the `fixed-pitch-serif' face
-;;
-;; See 'C-h v doom-font' for documentation and more examples of what they
-;; accept. For example:
-;;
-;;(setq doom-font (font-spec :family "Fira Code" :size 12 :weight 'semi-light)
-;;      doom-variable-pitch-font (font-spec :family "Fira Sans" :size 13))
-;;
-;; If you or Emacs can't find your font, use 'M-x describe-font' to look them
-;; up, `M-x eval-region' to execute elisp code, and 'M-x doom/reload-font' to
-;; refresh your font settings. If Emacs still can't find your font, it likely
-;; wasn't installed correctly. Font issues are rarely Doom issues!
 
-;; There are two ways to load a theme. Both assume the theme is installed and
-;; available. You can either set `doom-theme' or manually load a theme with the
-;; `load-theme' function. This is the default:
-(setq doom-theme 'doom-one)
-;; Specify both a dark and light theme, like so and Doom will choose which one
-;; to load based on your system light/dark setting:
-;;
-;;   (setq doom-theme '(doom-one   . doom-one-light))   ; (DARK . LIGHT)
-;;
-;; If you want more pro-active theme switching based on OS light/dark mode, look
-;; up the `auto-dark' package.
-
-;; This determines the style of line numbers in effect. If set to `nil', line
-;; numbers are disabled. For relative line numbers, set this to `relative'.
-(setq display-line-numbers-type 'visual)
-
-;; If you use `org' and don't want your org files in the default location below,
-;; change `org-directory'. It must be set before org loads!
-(after! org-journal
-                     (setq org-journal-dir "~/org/journal/"
-                           org-journal-file-format "%Y_%m_%d.org"
-                          org-journal-enable-agenda-integration t))
+;; If you use org' and don't want your org files in the default location below,
+;; change org-directory'. It must be set before org loads!
 
 
 ;; Whenever you reconfigure a package, make sure to wrap your config in an
-;; `with-eval-after-load' block, otherwise Doom's defaults may override your
+;; with-eval-after-load' block, otherwise Doom's defaults may override your
 ;; settings. E.g.
 ;;
 ;;   (with-eval-after-load 'PACKAGE
@@ -62,95 +111,94 @@
 ;;
 ;; The exceptions to this rule:
 ;;
-;;   - Setting file/directory variables (like `org-directory')
+;;   - Setting file/directory variables (like org-directory')
 ;;   - Setting variables which explicitly tell you to set them before their
 ;;     package is loaded (see 'C-h v VARIABLE' to look them up).
 ;;   - Setting doom variables (which start with 'doom-' or '+').
 ;;
 ;; Here are some additional functions/macros that will help you configure Doom.
 ;;
-;; - `load!' for loading external *.el files relative to this one
-;; - `add-load-path!' for adding directories to the `load-path', relative to
-;;   this file. Emacs searches the `load-path' when you load packages with
-;;   `require' or `use-package'.
-;; - `map!' for binding new keys
+;; - load!' for loading external *.el files relative to this one
+;; - add-load-path!' for adding directories to the `load-path', relative to
+;;   this file. Emacs searches the load-path' when you load packages with
+;;   require' or `use-package'.
+;; - map!' for binding new keys
 ;;
 ;; To get information about any of these functions/macros, move the cursor over
 ;; the highlighted symbol at press 'K' (non-evil users must press 'C-c c k').
 ;; This will open documentation for it, including demos of how they are used.
-;; Alternatively, use `C-h o' to look up a symbol (functions, variables, faces,
+;; Alternatively, use C-h o' to look up a symbol (functions, variables, faces,
 ;; etc).
 ;;
 ;; You can also try 'gd' (or 'C-c c d') to jump to their definition and see how
 ;; they are implemented.
 
-;;; Terminal compatibility
+(when (my/ghostty-p) (add-to-list 'term-file-aliases '("xterm-ghostty" . "xterm")))
 
-;; Ghostty sets TERM=xterm-ghostty. Emacs does not ship a matching
-;; term/xterm-ghostty.el file yet, so reuse the standard xterm initialization.
+(when (my/ghostty-p)
+  (use-package! clipetty :hook (after-init . global-clipetty-mode)))
 
-(add-to-list 'term-file-aliases '("xterm-ghostty" . "xterm"))
-; clipetty sends clipboard data via OSC 52, which Ghostty handles natively.
-(use-package! clipetty
-  :hook (after-init . global-clipetty-mode))
-
-;; Make normal-mode `p` paste from the macOS system clipboard, matching Vim's
-;; `clipboard=unnamedplus` behavior.
-(after! evil
+(when (my/ghostty-p) (after! evil
   (setq select-enable-clipboard t
         save-interprogram-paste-before-kill t
-        evil-default-register ?+))
+        evil-default-register ?+)))
 
-(map!
-    :nvm "k" #'evil-previous-visual-line
-    :nvm "k"   #'evil-previous-visual-line
-    :o   "k"   #'evil-previous-line
-    :nvm "j" #'evil-next-visual-line
-    :o   "j" #'evil-next-line
- )
+(defun my/ghostel-new ()
+  "Open a new ghostel terminal in the current window."
+  (interactive)
+  ;; A non-numeric prefix makes `ghostel' create the next free instance.
+  (ghostel '(4)))
 
 (map! :leader
-      (:prefix ("o" . "org mode")
-               (:prefix ("j" . "org-mode journal")
-                        :desc "Open last journal entry" "o" #'org-journal-open-current-journal-file
-                        :desc "Create new journal entry" "j" #'org-journal-new-entry)))
-;; set up org agenda reading
+      :desc "New ghostel here" "o t" #'my/ghostel-new)
+
+;; We want wrapped lines to be indicated as a single line (to avoid j double jumping on a wrap)
+(setq display-line-numbers-visual-text-conversion nil)
+;; We want to only see visual lines to respect folding
+(setq-default display-line-numbers-type 'visual)
+
+(use-package! org-modern
+  :after org
+  :config
+  (setq org-modern-star 'replace
+        org-modern-replace-stars "◉○◈◇✳")
+  (global-org-modern-mode 1))
+
 (after! org
     (setq org-directory "~/org/"
         org-agenda-files (append
-                            (directory-files-recursively (expand-file-name "~/org/") "\\.org$")
-                            (directory-files-recursively (expand-file-name "~/wci/") "\\.org$")
-                            (directory-files-recursively (expand-file-name "~/simkincpa/") "\\.org$")
+                          (let ((org-path "~/org"))
+                            (when (file-directory-p org-path)
+                              (directory-files-recursively
+                               (expand-file-name org-path) "\\.org$")))
+
+                          (let ((org-path "~/wci"))
+                            (when (file-directory-p org-path)
+                              (directory-files-recursively
+                               (expand-file-name org-path) "\\.org$")))
+                          (let ((org-path "~/simkincpa"))
+                            (when (file-directory-p org-path)
+                              (directory-files-recursively
+                               (expand-file-name org-path) "\\.org$")))
                         )
     )
 )
 
-;;; Mail
+(map! :g "C-c d" (cmd! (dired org-directory)))
 
-(after! mu4e
-  (setq mu4e-maildir (expand-file-name "~/.mail")
-        mu4e-get-mail-command "mbsync gmail"
-        sendmail-program (executable-find "msmtp")
-        send-mail-function #'sendmail-send-it
-        message-sendmail-f-is-evil t
-        message-sendmail-extra-arguments '("--read-envelope-from")
-        message-send-mail-function #'message-send-mail-with-sendmail)
+(setq org-clock-report-include-clocking-task t)
 
-  (set-email-account! "gmail"
-    '((mu4e-sent-folder       . "/gmail/[Gmail]/Sent Mail")
-      (mu4e-drafts-folder     . "/gmail/[Gmail]/Drafts")
-      (mu4e-trash-folder      . "/gmail/[Gmail]/Trash")
-      (mu4e-refile-folder     . "/gmail/[Gmail]/All Mail")
-      (smtpmail-smtp-user     . "esimkin@westcoastinformatics.com")
-      (user-mail-address      . "esimkin@westcoastinformatics.com")
-      (user-full-name         . "elijahsimkin"))
-    t))
+(map! :g "C-x x" #'org-capture)
 
-;; restore vanilla vim s substitute functionality
-;; Allow for motions inside the mini-buffer similar to neovim's ;;
+(setq org-capture-templates
+      '(("t" "Todo" entry
+         (file "~/org/todo.org")
+         "* TODO %?\n %U\n")))
+
 (define-key minibuffer-local-map (kbd "C-f") 'evil-command-window)
 
 (map! :nv (kbd "s") #'evil-substitute)
+
 (map! :n (kbd "-") #'dired-jump)
 
 (setq +workspaces-switch-project-function #'dired)
@@ -161,22 +209,10 @@
   (modify-syntax-entry ?_ "w"))
 (add-hook 'after-change-major-mode-hook #'my/set-underscore-as-word-char)
 
-;;; WCI Java / Gradle
+(map! :nivomorg (kbd "C-c C-\\") #'evil-normal-state)
 
-(after! lsp-java
-  ;; The EVS REST API project targets Java 17 through Gradle's toolchain, while
-  ;; JDTLS itself can run on the installed Homebrew JDK.
-  (setq lsp-java-java-path "/opt/homebrew/opt/openjdk@21/bin/java"
-        lsp-java-save-actions-organize-imports t))
+(setq doom-theme 'doom-one)
 
-(after! projectile
-  (put 'projectile-project-compilation-cmd 'safe-local-variable #'stringp)
-  (put 'projectile-project-test-cmd 'safe-local-variable #'stringp)
-  (put 'projectile-project-run-cmd 'safe-local-variable #'stringp)
-  (projectile-register-project-type
-   'wci-gradle
-   '("gradlew" "build.gradle")
-   :project-file "build.gradle"
-   :compile "GRADLE_USER_HOME=.gradle-home ./gradlew clean build -x zipFile"
-   :test "GRADLE_USER_HOME=.gradle-home ./gradlew test"
-   :run "GRADLE_USER_HOME=.gradle-home ./gradlew bootRun"))
+(setq find-file-visit-truename t)
+
+(add-hook! 'magit-status-mode-hook #'evil-normal-state)
