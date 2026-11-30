@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+config_directory=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+cd "$config_directory"
+
+emacs -Q --batch -l org -l ob-tangle \
+  --eval '(org-babel-tangle-file "config.org")'
