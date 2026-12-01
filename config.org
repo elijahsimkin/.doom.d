@@ -1132,6 +1132,14 @@ Hide CANCELLED entries from the agenda; DONE ones stay as a record of finished w
 
 (setq org-agenda-skip-function-global #'my/org-agenda-skip-cancelled)
 #+end_src
+** Agenda Refresh
+In Doom's agenda keymap, =r= is refile. Use it to refresh the agenda in
+normal state, matching Org's own binding.
+#+begin_src elisp :tangle config.el
+(after! org-agenda
+  (map! :map org-agenda-mode-map
+        :n "r" #'org-agenda-redo))
+#+end_src
 ** Org Journal
 Install
 #+begin_src elisp :tangle modules/my/org-journal/packages.el
