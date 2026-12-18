@@ -289,6 +289,27 @@ You can also shrink this by having the guards be in their own function, and have
 
 #+end_src
 
+** Comments
+
+#+begin_src md :noweb-ref agentsfile
+## Comments
+
+Explain why the code exists or why an approach is needed. Describe intent, constraints, or
+tradeoffs that are not apparent from the code. Do not merely restate what a statement,
+annotation, or method does. Omit comments when the names and code already make the intent clear.
+
+Bad:
+
+    // Copy the codes.
+    this.codes = List.copyOf(codes);
+
+Good:
+
+    // Keep caller changes from altering this query after it is constructed.
+    this.codes = List.copyOf(codes);
+
+#+end_src
+
 ** Formatting
 
 #+begin_src md :noweb-ref agentsfile
